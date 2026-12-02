@@ -12,6 +12,7 @@ from web_algebra.client import FileClient
 from web_algebra.mcp_tool import MCPTool
 from web_algebra.client_operation import ClientOperation
 from web_algebra.operation import Operation, OperationKind
+from web_algebra.operations.linked_data.get import GET
 
 
 class AddFile(ClientOperation, Operation, MCPTool):
@@ -151,7 +152,7 @@ class AddFile(ClientOperation, Operation, MCPTool):
         # cannot assume (LinkedDataHub: uploads/{sha1} against the
         # application's base URI, not the origin). The document says: it now
         # describes the upload with foaf:sha1 (formal-semantics.md Appendix A).
-        document = Operation.get("GET")(settings=self.settings, context=self.context).execute(url)
+        document = GET(settings=self.settings, context=self.context).execute(url)
         uploads = {
             subject
             for subject, value in document.subject_objects(FOAF.sha1)
