@@ -1,6 +1,6 @@
 [project]
 name = "web-algebra"
-version = "2.0.5"
+version = "2.0.6"
 description = "Composable RDF operations in JSON"
 readme = "README.md"
 license = "Apache-2.0"
