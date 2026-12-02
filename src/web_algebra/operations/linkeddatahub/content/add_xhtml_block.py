@@ -21,7 +21,10 @@ class AddXHTMLBlock(POST):
         IMPORTANT: The value parameter must be canonical XML literal - well-formed XHTML content
         that will be stored as rdf:XMLLiteral datatype.
         The top-level XHTML element must be <div xmlns="http://www.w3.org/1999/xhtml"></div>.
-        The XHTML can use CSS classes for inline elements from Bootstrap 2.3.2, but no inline CSS styles.
+        Write plain semantic XHTML (h1-h6, p, ul/ol/li, table, figure/figcaption, img, a, em/strong, code/pre):
+        LinkedDataHub styles a block's content by element, with its own design system (not Bootstrap), so
+        presentational classes do nothing. No inline CSS styles. A heading with an id gets a pilcrow (¶) linking
+        to its fragment; images scale to the column.
         
         Canonical XML Rules (TL;DR):
         ✅ Well-formed XML - proper opening/closing tags, escaped special chars (&lt; &gt; &amp;)

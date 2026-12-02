@@ -5,6 +5,17 @@ All notable changes to Web Algebra are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). The normative definition of every
 operation is [formal-semantics.md](formal-semantics.md).
 
+## [Unreleased]
+
+### Changed
+
+- **`ldh-AddXHTMLBlock` says to write plain semantic XHTML**: its description
+  told agents to use CSS classes from Bootstrap 2.3.2, which LinkedDataHub 6
+  no longer has. Its own design system styles a block's content by element,
+  so a presentational class does nothing. The description and the planner's
+  `prompts/system.md` say so, and that a heading with an `id` gets a ¶ link
+  to its fragment.
+
 ## [2.0.5] - 2026-12-02
 
 ### Fixed
