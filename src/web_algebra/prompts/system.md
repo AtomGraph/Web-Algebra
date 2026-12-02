@@ -742,7 +742,7 @@ Appends a block showing a resource to the document's content: a view, chart or q
 
 ## ldh-AddXHTMLBlock(url: URI, value: Literal, title?: Literal, description?: Literal, fragment?: Literal) → Result
 
-Appends a block of XHTML text to the document's content. `value` is a well-formed XHTML fragment in the XHTML namespace.
+Appends a block of XHTML text to the document's content. `value` is a well-formed XHTML fragment in the XHTML namespace. Write plain semantic XHTML: LinkedDataHub styles a block's content by element, so presentational classes do nothing, and inline CSS is not allowed. A heading with an `id` gets a ¶ link to its fragment.
 
 ### Example JSON
 ```json
