@@ -5,6 +5,17 @@ All notable changes to Web Algebra are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). The normative definition of every
 operation is [formal-semantics.md](formal-semantics.md).
 
+## [2.0.5] - 2026-12-02
+
+### Fixed
+
+- **`ldh-AddFile` called from Python**: it read the document back for the
+  uploaded file's URI through the `GET` operation looked up by name, in the
+  operation registry that only Web-Algebra's own CLI and server fill. A program
+  importing the operation, with the registry empty, uploaded the file and then
+  failed with `'NoneType' object is not callable`. It imports `GET`, as
+  `ldh-AddXHTMLBlock` does.
+
 ## [2.0.4] - 2026-10-29
 
 ### Added
