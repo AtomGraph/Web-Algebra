@@ -5,6 +5,16 @@ All notable changes to Web Algebra are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). The normative definition of every
 operation is [formal-semantics.md](formal-semantics.md).
 
+## [Unreleased]
+
+### Changed
+
+- **`ldh-GenerateOntologyViews` and `ldh-GeneratePortal` name a view's classes
+  with `ldh:appliesTo`**, the property's URI domains on its view and its URI
+  ranges on its inverse view, where they attached the view to the property
+  with `ldh:view` and `ldh:inverseView`, which LinkedDataHub 6.8.0 removes; a
+  6.7.x platform ignores `ldh:appliesTo` and shows none of these views.
+
 ## [2.0.6] - 2026-12-02
 
 ### Changed

@@ -1299,33 +1299,39 @@ rewriting the document, and asks no `If-Match` of it.
 `ldh-GenerateOntologyViews` *(pure)* builds, from its arguments alone, the
 views of the object properties of `ontology`, for writing into the
 application's namespace ontology, where
-LinkedDataHub's client looks them up: a property's `ldh:view` is shown on a
-resource whose type is the property's `rdfs:domain`, its `ldh:inverseView` on
-one whose type is its `rdfs:range`. Their queries read the resource shown as
+LinkedDataHub's client looks them up: a view is shown on a resource whose
+type is a class the view names with `ldh:appliesTo` (LinkedDataHub 6.8.0;
+earlier versions ignore it). Their queries read the resource shown as
 `$about`, the variable the client binds. For an `owl:ObjectProperty` `p` with
 local name `n` (suffixed `_` and the first 6 hex digits of the SHA-1 of `p`'s
 URI where two properties share one), with `B` = `base_uri` and
 `S` = `service_uri`:
 
-- If `p` has an `rdfs:domain` and is not an `owl:FunctionalProperty`:
-  `p ldh:view B#n_View`, an `ldh:View` (`dct:title` `n`, `ac:mode`
-  `ac:TableMode`, `ldh:showWhenEmpty` `false`) whose `spin:query` is
+- If `p` has an `rdfs:domain` that is a URI and is not an
+  `owl:FunctionalProperty`:
+  `B#n_View`, an `ldh:View` (`dct:title` `n`, `ac:mode`
+  `ac:TableMode`, `ldh:showWhenEmpty` `false`, `ldh:appliesTo` every
+  `rdfs:domain` of `p` that is a URI) whose `spin:query` is
   `B#n_Query`, an `sp:Select`
   (`dct:title` `Select n`, `ldh:service` `S`) with `sp:text`
   `SELECT DISTINCT ?related WHERE { GRAPH ?g { $about <p> ?related } }`.
-- If `p` has an `rdfs:range` and is not an `owl:InverseFunctionalProperty`:
-  `p ldh:inverseView B#n_InverseView`, an `ldh:View` (`dct:title`
-  `n (inverse)`, `ac:mode` `ac:TableMode`, `ldh:showWhenEmpty` `false`) whose
+- If `p` has an `rdfs:range` that is a URI and is not an
+  `owl:InverseFunctionalProperty`:
+  `B#n_InverseView`, an `ldh:View` (`dct:title`
+  `n (inverse)`, `ac:mode` `ac:TableMode`, `ldh:showWhenEmpty` `false`,
+  `ldh:appliesTo` every `rdfs:range` of `p` that is a URI) whose
   `spin:query` is
   `B#n_InverseQuery`, an `sp:Select` (`dct:title` `Select n (inverse)`,
   `ldh:service` `S`) with `sp:text`
   `SELECT DISTINCT ?related WHERE { GRAPH ?g { ?related <p> $about } }`.
 - For every `p` given a view, its `rdfs:domain` and `rdfs:range` triples in
-  `ontology`, since the client finds a view only together with them.
+  `ontology`, the declarations the views' classes come from.
 
-A view is hidden while its query matches nothing (`ldh:showWhenEmpty`
+A domain or range that is not a URI, such as an `owl:unionOf` class
+expression, names no class: its members are not read, and the view applies
+to the URIs alone. A view is hidden while its query matches nothing (`ldh:showWhenEmpty`
 `false`), so a resource shows only the relationships it has. A property with
-neither a domain nor a range gets no view: the client could not show one. `ldh-GeneratePortal` writes an `sd:Service` for `endpoint` at
+neither a domain nor a range that is a URI gets no view: the client could not show one. `ldh-GeneratePortal` writes an `sd:Service` for `endpoint` at
 `ontology_namespace#Service` (`ldh-AddGenericService`), extracts the ontology
 of `endpoint`, `POST`s its views (with that service) to `ontology_namespace`,
 and generates the class containers under `parent_container`.

@@ -3,18 +3,24 @@ JSON:     ontology: Graph · base_uri: URI · service_uri: URI
 Python:   def execute(self, ontology: rdflib.Graph, base_uri: URIRef, service_uri: URIRef) -> rdflib.Graph
 
 The views of the object properties of `ontology`, as LinkedDataHub's client
-looks them up: for an `owl:ObjectProperty` p with local name n,
-- with an rdfs:domain and not functional: `p ldh:view B#n_View`, an ldh:View
-  (dct:title n, ac:mode ac:TableMode) with spin:query `B#n_Query`, an
+looks them up, by the classes a view names with ldh:appliesTo: for an
+`owl:ObjectProperty` p with local name n,
+- with an rdfs:domain that is a URI and not functional: `B#n_View`, an
+  ldh:View (dct:title n, ac:mode ac:TableMode, ldh:appliesTo every rdfs:domain
+  of p that is a URI) with spin:query `B#n_Query`, an
   sp:Select (dct:title "Select n", ldh:service S) whose text is
   `SELECT DISTINCT ?related WHERE { GRAPH ?g { $about <p> ?related } }`;
-- with an rdfs:range and not inverse-functional: `p ldh:inverseView
-  B#n_InverseView` (dct:title "n (inverse)"), query `B#n_InverseQuery`
+- with an rdfs:range that is a URI and not inverse-functional:
+  `B#n_InverseView` (dct:title "n (inverse)", ldh:appliesTo every rdfs:range
+  of p that is a URI), query `B#n_InverseQuery`
   (dct:title "Select n (inverse)") with `?related <p> $about`;
 - every view hidden while its query matches nothing (ldh:showWhenEmpty false);
 - the rdfs:domain and rdfs:range triples of every p given a view;
-- no view for a property with neither; a shared local name is suffixed `_`
-  and the first 6 hex digits of the SHA-1 of the property's URI.
+- a domain or range that is not a URI (an owl:unionOf class expression) names
+  no class, and its members are not read;
+- no view for a property with neither a domain nor a range that is a URI; a
+  shared local name is suffixed `_` and the first 6 hex digits of the SHA-1 of
+  the property's URI.
 """
 
 from __future__ import annotations
@@ -22,7 +28,8 @@ from __future__ import annotations
 import hashlib
 
 import pytest
-from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib import BNode, Graph, Literal, Namespace, URIRef
+from rdflib.collection import Collection
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS
 from rdflib.plugins.sparql import prepareQuery
 
@@ -54,6 +61,19 @@ def evaluate(query_text: str, data: Graph, about: URIRef) -> set:
     return {str(row[0]) for row in data.query(prepareQuery(query_text), initBindings={"about": about})}
 
 
+def views(out: Graph) -> set:
+    return set(out.subjects(RDF.type, LDH.View))
+
+
+def union_of(*classes) -> tuple:
+    """A class expression `[ owl:unionOf ( classes ) ]`: its node and its triples."""
+    scratch = Graph()
+    expression, members = BNode(), BNode()
+    Collection(scratch, members, list(classes))
+    scratch.add((expression, OWL.unionOf, members))
+    return expression, tuple(scratch)
+
+
 KNOWS = (
     (EX.knows, RDF.type, OWL.ObjectProperty),
     (EX.knows, RDFS.domain, EX.Person),
@@ -82,9 +102,23 @@ class TestTypes:
 
 
 class TestForwardView:
-    def test_the_property_has_its_view(self, settings):
+    def test_the_view_applies_to_the_domain(self, settings):
         out = generate(settings, *KNOWS)
-        assert set(out.objects(EX.knows, LDH.view)) == {node("knows_View")}
+        assert set(out.subjects(LDH.appliesTo, EX.Person)) >= {node("knows_View")}
+        assert set(out.objects(node("knows_View"), LDH.appliesTo)) == {EX.Person}
+
+    def test_the_view_applies_to_every_domain(self, settings):
+        out = generate(settings, *KNOWS, (EX.knows, RDFS.domain, EX.Agent))
+        assert set(out.objects(node("knows_View"), LDH.appliesTo)) == {EX.Person, EX.Agent}
+
+    def test_the_view_does_not_apply_to_the_range(self, settings):
+        out = generate(
+            settings,
+            (EX.p, RDF.type, OWL.ObjectProperty),
+            (EX.p, RDFS.domain, EX.Person),
+            (EX.p, RDFS.range, EX.Thing),
+        )
+        assert set(out.objects(node("p_View"), LDH.appliesTo)) == {EX.Person}
 
     def test_the_view(self, settings):
         out = generate(settings, *KNOWS)
@@ -117,17 +151,47 @@ class TestForwardView:
 
     def test_no_view_without_a_domain(self, settings):
         out = generate(settings, (EX.p, RDF.type, OWL.ObjectProperty), (EX.p, RDFS.range, EX.Thing))
-        assert list(out.objects(EX.p, LDH.view)) == []
+        assert node("p_View") not in views(out)
 
     def test_no_view_for_a_functional_property(self, settings):
         out = generate(settings, *KNOWS, (EX.knows, RDF.type, OWL.FunctionalProperty))
-        assert list(out.objects(EX.knows, LDH.view)) == []
+        assert node("knows_View") not in views(out)
+
+    def test_no_view_for_a_domain_that_is_not_a_uri(self, settings):
+        expression, triples = union_of(EX.Book, EX.Article)
+        out = generate(settings, (EX.p, RDF.type, OWL.ObjectProperty), (EX.p, RDFS.domain, expression), *triples)
+        assert views(out) == set()
+        assert list(out.triples((None, LDH.appliesTo, None))) == []
+
+    def test_a_domain_that_is_not_a_uri_names_no_class(self, settings):
+        expression, triples = union_of(EX.Book, EX.Article)
+        out = generate(
+            settings,
+            (EX.p, RDF.type, OWL.ObjectProperty),
+            (EX.p, RDFS.domain, EX.Thing),
+            (EX.p, RDFS.domain, expression),
+            *triples,
+        )
+        assert set(out.objects(node("p_View"), LDH.appliesTo)) == {EX.Thing}
 
 
 class TestInverseView:
-    def test_the_property_has_its_inverse_view(self, settings):
+    def test_the_inverse_view_applies_to_the_range(self, settings):
         out = generate(settings, *KNOWS)
-        assert set(out.objects(EX.knows, LDH.inverseView)) == {node("knows_InverseView")}
+        assert set(out.objects(node("knows_InverseView"), LDH.appliesTo)) == {EX.Person}
+
+    def test_the_inverse_view_applies_to_every_range(self, settings):
+        out = generate(settings, *KNOWS, (EX.knows, RDFS.range, EX.Agent))
+        assert set(out.objects(node("knows_InverseView"), LDH.appliesTo)) == {EX.Person, EX.Agent}
+
+    def test_the_inverse_view_does_not_apply_to_the_domain(self, settings):
+        out = generate(
+            settings,
+            (EX.p, RDF.type, OWL.ObjectProperty),
+            (EX.p, RDFS.domain, EX.Person),
+            (EX.p, RDFS.range, EX.Thing),
+        )
+        assert set(out.objects(node("p_InverseView"), LDH.appliesTo)) == {EX.Thing}
 
     def test_the_inverse_view(self, settings):
         out = generate(settings, *KNOWS)
@@ -160,17 +224,21 @@ class TestInverseView:
 
     def test_no_inverse_view_without_a_range(self, settings):
         out = generate(settings, (EX.p, RDF.type, OWL.ObjectProperty), (EX.p, RDFS.domain, EX.Thing))
-        assert list(out.objects(EX.p, LDH.inverseView)) == []
-        assert list(out.objects(EX.p, LDH.view)) == [node("p_View")]
+        assert views(out) == {node("p_View")}
 
     def test_no_inverse_view_for_an_inverse_functional_property(self, settings):
         out = generate(settings, *KNOWS, (EX.knows, RDF.type, OWL.InverseFunctionalProperty))
-        assert list(out.objects(EX.knows, LDH.inverseView)) == []
-        assert list(out.objects(EX.knows, LDH.view)) == [node("knows_View")]
+        assert views(out) == {node("knows_View")}
 
     def test_a_functional_property_keeps_its_inverse_view(self, settings):
         out = generate(settings, *KNOWS, (EX.knows, RDF.type, OWL.FunctionalProperty))
-        assert list(out.objects(EX.knows, LDH.inverseView)) == [node("knows_InverseView")]
+        assert views(out) == {node("knows_InverseView")}
+
+    def test_no_inverse_view_for_a_range_that_is_not_a_uri(self, settings):
+        expression, triples = union_of(EX.Person, EX.Organization)
+        out = generate(settings, (EX.p, RDF.type, OWL.ObjectProperty), (EX.p, RDFS.range, expression), *triples)
+        assert views(out) == set()
+        assert list(out.triples((None, LDH.appliesTo, None))) == []
 
 
 class TestDomainAndRange:
@@ -195,7 +263,7 @@ class TestDomainAndRange:
 
     def test_datatype_properties_get_no_view(self, settings):
         out = generate(settings, (EX.name, RDF.type, OWL.DatatypeProperty), (EX.name, RDFS.domain, EX.Person))
-        assert list(out.objects(EX.name, LDH.view)) == []
+        assert views(out) == set()
         assert (EX.name, RDFS.domain, EX.Person) not in out
 
 
@@ -207,17 +275,20 @@ class TestNames:
             (OTHER.knows, RDF.type, OWL.ObjectProperty),
             (OTHER.knows, RDFS.domain, EX.Person),
         )
-        views = set(out.objects(EX.knows, LDH.view)) | set(out.objects(OTHER.knows, LDH.view))
+        forward = {view for view in views(out) if not str(view).endswith("_InverseView")}
         suffixed = {
             node(f"knows_{hashlib.sha1(str(p).encode()).hexdigest()[:6]}_View") for p in (EX.knows, OTHER.knows)
         }
-        assert node("knows_View") in views
-        assert len(views) == 2 and len(views & suffixed) == 1
+        assert node("knows_View") in forward
+        assert len(forward) == 2 and len(forward & suffixed) == 1
 
-    def test_no_ldh_template_in_output(self, settings):
-        """`ldh:template`, the vocabulary before `ldh:view`, must not appear."""
+    def test_no_earlier_attachment_in_output(self, settings):
+        """The vocabularies before `ldh:appliesTo` attached a view to its
+        property; none of them must appear."""
         out = generate(settings, *KNOWS)
         assert list(out.triples((None, LDH.template, None))) == []
+        assert list(out.triples((None, LDH.view, None))) == []
+        assert list(out.triples((None, LDH.inverseView, None))) == []
 
 
 class TestJson:
@@ -237,8 +308,9 @@ class TestJson:
             },
         )
         assert isinstance(out, Graph)
-        assert set(out.objects(EX.knows, LDH.view)) == {node("knows_View")}
-        assert set(out.objects(EX.knows, LDH.inverseView)) == {node("knows_InverseView")}
+        assert views(out) == {node("knows_View"), node("knows_InverseView")}
+        assert set(out.objects(node("knows_View"), LDH.appliesTo)) == {EX.Person}
+        assert set(out.objects(node("knows_InverseView"), LDH.appliesTo)) == {EX.Person}
 
 
 class TestEffect:
