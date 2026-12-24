@@ -5,8 +5,8 @@ Python:   def execute(self, endpoint: URIRef, ontology_namespace: URIRef, parent
 Writes an sd:Service for `endpoint` at `ontology_namespace#Service`, extracts
 the ontology of `endpoint`, POSTs its views (`ldh-GenerateOntologyViews`, with
 that service) to `ontology_namespace`, and generates the class containers.
-The views carry the properties' rdfs:domain and rdfs:range, which the client
-needs to find them. Checked offline: the endpoint answers the extraction with
+The views name the classes they are shown on (ldh:appliesTo), by which the
+client finds them, and carry the properties' rdfs:domain and rdfs:range. Checked offline: the endpoint answers the extraction with
 a small ontology, and the writes are recorded.
 """
 
@@ -98,8 +98,10 @@ class TestLDHGeneratePortalWrites:
 
     def test_the_views_are_written_to_the_namespace(self, settings, http_stub):
         _, written = run_portal(settings, http_stub)
-        assert list(written.objects(EX.knows, LDH.view))
-        assert list(written.objects(EX.knows, LDH.inverseView))
+        assert set(written.subjects(LDH.appliesTo, EX.Person)) == {
+            URIRef(f"{ONTOLOGY_NS}#knows_View"),
+            URIRef(f"{ONTOLOGY_NS}#knows_InverseView"),
+        }
 
     def test_the_views_carry_domain_and_range(self, settings, http_stub):
         _, written = run_portal(settings, http_stub)

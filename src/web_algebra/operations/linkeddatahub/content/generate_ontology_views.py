@@ -12,10 +12,11 @@ AC = Namespace("https://w3id.org/atomgraph/client#")
 class GenerateOntologyViews(Operation):
     """The LinkedDataHub views of an ontology's object properties
     (formal-semantics.md Appendix A), as a graph for the application's namespace
-    ontology: an ldh:view per property with an rdfs:domain that is not
-    functional, an ldh:inverseView per property with an rdfs:range that is not
-    inverse-functional, and the domains and ranges, without which LinkedDataHub's
-    client cannot find the views. Pure: it builds the graph and writes nothing.
+    ontology: a view per property with an rdfs:domain that is a URI and that is
+    not functional, an inverse view per property with an rdfs:range that is a URI
+    and that is not inverse-functional, each naming those classes with
+    ldh:appliesTo, by which LinkedDataHub's client finds the views, and the
+    domains and ranges. Pure: it builds the graph and writes nothing.
     """
 
     @classmethod
@@ -24,7 +25,7 @@ class GenerateOntologyViews(Operation):
 
     @classmethod
     def description(cls) -> str:
-        return "Generates the LinkedDataHub views of an ontology's object properties, to be written into the application's namespace ontology: an ldh:view (shown on resources of the property's rdfs:domain) for each non-functional property with a domain, an ldh:inverseView (shown on resources of its rdfs:range) for each non-inverse-functional property with a range, and the domain and range triples the client needs to find them."
+        return "Generates the LinkedDataHub views of an ontology's object properties, to be written into the application's namespace ontology: a view (shown on resources of the property's rdfs:domain) for each non-functional property with a domain that is a URI, an inverse view (shown on resources of its rdfs:range) for each non-inverse-functional property with a range that is a URI, each naming those classes with ldh:appliesTo, and the properties' domain and range triples."
 
     @classmethod
     def inputSchema(cls) -> dict:
@@ -56,7 +57,7 @@ class GenerateOntologyViews(Operation):
             service_uri: URI of the sd:Service resource to be referenced by queries
 
         Returns:
-            RDF graph containing ldh:View, sp:Select, and ldh:view triples
+            RDF graph containing ldh:View, sp:Select, and ldh:appliesTo triples
         """
         if not isinstance(ontology, Graph):
             raise TypeError(
@@ -72,10 +73,10 @@ class GenerateOntologyViews(Operation):
             )
 
 
-        # The client shows a property's ldh:view on a resource whose type is the
-        # property's rdfs:domain, and its ldh:inverseView on one whose type is its
-        # rdfs:range (LinkedDataHub's ldh:ontology-view-query), so a view is only
-        # made where the client can find it, and the domain and range go with it.
+        # The client shows a view on a resource whose type is a class the view
+        # names with ldh:appliesTo: the property's rdfs:domain for its view, its
+        # rdfs:range for its inverse view. Only a URI names a class, so a view is
+        # only made where the client can show it.
         properties = sorted(set(ontology.subjects(RDF.type, OWL.ObjectProperty)), key=str)
 
         g = Graph()
@@ -93,8 +94,10 @@ class GenerateOntologyViews(Operation):
                 continue
             domains = set(ontology.objects(property_uri, RDFS.domain))
             ranges = set(ontology.objects(property_uri, RDFS.range))
-            forward = bool(domains) and (property_uri, RDF.type, OWL.FunctionalProperty) not in ontology
-            inverse = bool(ranges) and (property_uri, RDF.type, OWL.InverseFunctionalProperty) not in ontology
+            domain_classes = sorted((d for d in domains if isinstance(d, URIRef)), key=str)
+            range_classes = sorted((r for r in ranges if isinstance(r, URIRef)), key=str)
+            forward = bool(domain_classes) and (property_uri, RDF.type, OWL.FunctionalProperty) not in ontology
+            inverse = bool(range_classes) and (property_uri, RDF.type, OWL.InverseFunctionalProperty) not in ontology
             if not (forward or inverse):
                 continue
 
@@ -106,11 +109,11 @@ class GenerateOntologyViews(Operation):
             seen_locals.add(property_local)
 
             if forward:
-                self._add_view(g, base_uri, service_uri, property_uri, LDH.view,
+                self._add_view(g, base_uri, service_uri, domain_classes,
                                f"{property_local}_View", f"{property_local}_Query", property_local,
                                f"$about <{property_uri}> ?related")
             if inverse:
-                self._add_view(g, base_uri, service_uri, property_uri, LDH.inverseView,
+                self._add_view(g, base_uri, service_uri, range_classes,
                                f"{property_local}_InverseView", f"{property_local}_InverseQuery",
                                f"{property_local} (inverse)", f"?related <{property_uri}> $about")
             for domain in domains:
@@ -121,15 +124,16 @@ class GenerateOntologyViews(Operation):
         return g
 
     @staticmethod
-    def _add_view(g: Graph, base_uri: URIRef, service_uri: URIRef, property_uri: URIRef, attachment: URIRef,
+    def _add_view(g: Graph, base_uri: URIRef, service_uri: URIRef, classes: list[URIRef],
                   view_name: str, query_name: str, title: str, pattern: str) -> None:
-        """A view on `property_uri` by `attachment` (ldh:view or ldh:inverseView),
-        whose query selects ?related by `pattern`, which reads the resource shown
-        as $about, the variable LinkedDataHub's client binds."""
+        """A view shown on the instances of `classes` (ldh:appliesTo), whose query
+        selects ?related by `pattern`, which reads the resource shown as $about,
+        the variable LinkedDataHub's client binds."""
         view_uri = URIRef(f"{base_uri}#{view_name}")
         query_uri = URIRef(f"{base_uri}#{query_name}")
-        g.add((property_uri, attachment, view_uri))
         g.add((view_uri, RDF.type, LDH.View))
+        for class_uri in classes:
+            g.add((view_uri, LDH.appliesTo, class_uri))
         g.add((view_uri, DCTERMS.title, Literal(title)))
         g.add((view_uri, SPIN.query, query_uri))
         g.add((view_uri, AC.mode, AC.TableMode))
